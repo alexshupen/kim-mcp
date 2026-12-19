@@ -6,6 +6,8 @@ It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) an
 
 한국어 설명은 아래에 있어요.
 
+> **Also in this repo: [Arsenal Patch](arsenal-patch/)**, a tool with a window that adds every clothing and weapon item of a server's mods to the arsenal. / 서버 모드의 옷과 무기를 전부 아스널에 나오게 하는 패치 모드 생성 도구도 [arsenal-patch](arsenal-patch/) 폴더에 있어요.
+
 ## Tools
 
 | Tool | What it does |

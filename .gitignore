@@ -1,3 +1,5 @@
 node_modules/
 *.bmp
 *.png
+__pycache__/
+arsenal-patch/settings.json
