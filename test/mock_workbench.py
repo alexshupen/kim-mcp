@@ -12,7 +12,7 @@ if os.environ.get("KIM_PYSIDE"):
     sys.path.append(os.environ["KIM_PYSIDE"])
 from PySide6 import QtCore, QtWidgets
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QActionGroup
 
 events, console = sys.argv[1], sys.argv[2]
 BUSY = float(os.environ.get("KIM_MOCK_BUSY", "3"))
@@ -71,7 +71,7 @@ class Main(QtWidgets.QMainWindow):
         self.sat_path, self.sat_roads = os.environ.get("KIM_MOCK_SAT", "C:/old/colormap.png"), os.environ.get("KIM_MOCK_ROADS", "1") == "1"
         m = self.menuBar().addMenu("&Tools")
         self.terrain = QAction("Terrain Tool", self, checkable=True)
-        self.tools = QtGui.QActionGroup(self)  # exclusive, like Workbench: pressing the active tool keeps it on
+        self.tools = QActionGroup(self)  # exclusive, like Workbench: pressing the active tool keeps it on
         self.tools.addAction(self.terrain)
         self.terrain.triggered.connect(self.on_terrain)
         m.addAction(self.terrain)
