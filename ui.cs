@@ -345,6 +345,10 @@ public static class KimUi
         if (done) { string after = null, e2; RunAside(() => { after = StateOf(n.E); }, 1500, out e2); if (!string.IsNullOrEmpty(after)) res["after"] = after; }
         var fresh = Windows().Where(x => !old.Contains(x.H.ToInt64())).Select(Describe).ToList();
         if (fresh.Count > 0) res["opened"] = fresh;
+        // Workbench's tool buttons do not go off when pressed again, only when another tool is chosen.
+        object now;
+        if (hasWant && fresh.Count == 0 && res.TryGetValue("after", out now) && ((string)now == "On" || (string)now == "Off") && ((string)now == "On") != (bool)want)
+            throw new KimUiError("pressed, but '" + n.Name + "' is still " + now + ((string)now == "On" ? " (a tool button goes off when another tool is chosen)" : ""));
     }
 
     static void SetText(Win w, Dictionary<string, object> res)

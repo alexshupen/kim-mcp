@@ -62,6 +62,8 @@ await mock({ KIM_MOCK_SAT: old, KIM_MOCK_ROADS: "0" }, async ({ imports, events,
   check("Terrain Tool pressed once only", events().match(/terrain tool on/g)?.length === 1, events());
   r = await ui({ action: "shot", file: join(dir, "shot.png") });
   check("window picture", r.ok && !r.note && existsSync(join(dir, "shot.png")), r);
+  r = await ui({ action: "press", name: "Terrain Tool", type: "CheckBox", checked: false });
+  check("a wanted state that did not come is an error", !r.ok && /still On/.test(r.error), r);
   r = await ui({ action: "press", name: "Export height map..." });
   check("a missing control is an error", !r.ok, r);
 });
