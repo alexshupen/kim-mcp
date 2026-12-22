@@ -105,8 +105,9 @@ It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) an
 - Worlds with a deploy screen (Combat Ops, Capture & Hold) stay at that screen with no player. `kim_play` reports `inPlay: true`; AI and world tools still work, player tools need a deploy.
 - After a Workbench crash its `CrashReporter.exe` keeps port 5775 open. `kim_launch` says so; stop CrashReporter.exe, then launch again.
 - **Terrain heights that are read include road beds; heights that are written must not**, or road shoulders pile up twice. `kim_terrain write` refuses a grid marked `withRoads`. It changes the open world but does not save it.
+- **`kim_colormap` cannot be undone by not saving:** Workbench writes the new colour map to disk by itself. Back up the world folder first.
 - **`kim_mask` overwrites the surface.** Back up the world folder or run `kim_terrain exportMasks` first. The `default` layer is refused.
-- `kim_colormap` and `kim_mask` refuse a world with unsaved changes (`kim_world` save first). On the real Workbench only the `kim_colormap` dry run has been tested (1.9.0.42, 2026-12-22); the imports themselves only on a mock window, see `test/`. The Terrain Tool stays switched on afterwards.
+- `kim_colormap` and `kim_mask` refuse a world with unsaved changes (`kim_world` save first). Tested on Workbench 1.9.0.42 with a 16 km map (2026-12-22): colour map 82 s, 91 s per mask, nothing else on screen disturbed. `test/` has a mock window for changes to these tools. The Terrain Tool stays switched on afterwards.
 - `kim_ui` never touches other programs, "Script Authorization Required", "Virtual machine exception" or anything named Publish. A new dialog can take the keyboard for a moment, then it goes back to your window. A minimized World Editor is opened behind your other windows.
 - `kim_ui`, `kim_colormap` and `kim_mask` rely on the English Workbench labels (seen in 1.9.0.42).
 - Different port: set the `KIMMCP_PORT` environment variable.
@@ -140,8 +141,9 @@ Arma Reforger Workbench를 **백그라운드에서** 다루는 MCP 도구예요.
 - 디플로이 화면이 있는 월드는 플레이어 없이 멈춰 있어요. AI·월드 도구는 그대로 쓸 수 있어요.
 - Workbench가 크래시 나면 `CrashReporter.exe`가 포트 5775를 잡고 있어요. 그 프로세스를 끄고 다시 실행하세요.
 - **읽은 지형 높이에는 도로 바닥이 들어 있고, 쓸 때는 도로 없는 높이를 넣어야 해요.** 그대로 다시 쓰면 도로 어깨가 두 번 쌓여요. `kim_terrain write`는 `withRoads` 표시가 있는 파일을 거절해요. 쓴 뒤 저장은 따로 해야 해요.
+- **`kim_colormap`은 저장을 안 해도 되돌릴 수 없어요.** Workbench가 결과를 스스로 디스크에 저장하니, 월드 폴더를 먼저 백업하세요.
 - **`kim_mask`는 그 표면을 덮어써요.** 먼저 월드 폴더를 백업하거나 `kim_terrain exportMasks`를 돌리세요. `default` 레이어는 거절해요.
-- `kim_colormap`과 `kim_mask`는 저장 안 된 변경이 있으면 거절해요. 실제 Workbench에서는 `kim_colormap`의 dryRun만 확인했고(1.9.0.42, 2026-12-22), 실제 가져오기는 모형 창으로만 테스트했어요(`test/`). 끝나도 Terrain Tool은 켜진 채로 남아요.
+- `kim_colormap`과 `kim_mask`는 저장 안 된 변경이 있으면 거절해요. Workbench 1.9.0.42와 16 km 맵에서 확인했어요(2026-12-22, 컬러맵 82초, 마스크 1장 91초). 끝나도 Terrain Tool은 켜진 채로 남아요.
 - `kim_ui`는 다른 프로그램 창, "Script Authorization Required", "Virtual machine exception", Publish가 들어간 버튼을 건드리지 않아요. 새 창이 뜰 때 키보드 포커스가 잠깐 넘어갔다가 돌아올 수 있어요. 최소화된 World Editor는 다른 창들 뒤에 열려요.
 - 화면 조작 도구 3개는 Workbench의 영어 이름(1.9.0.42 기준)을 찾아서 움직여요.
 - PNG 스크린샷과 GIF에는 Python + Pillow가 필요해요.

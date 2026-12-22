@@ -626,12 +626,12 @@ const tools = {
     },
   },
   kim_colormap: {
-    description: "Import the terrain colour map (Terrain Tool > Manage > Import satellite map) in the background and wait for the finish line in the log: 80-90 s on a 16 km map. file = picture path (default: the one the dialog remembers), renderRoads (default true) draws the roads into it; the other dialog settings stay as remembered. dryRun:true fills in the dialog, reports it and cancels. Refuses a world with unsaved changes: kim_world save first.",
+    description: "Import the terrain colour map (Terrain Tool > Manage > Import satellite map) in the background and wait for the finish line in the log: 80-90 s on a 16 km map. file = picture path (default: the one the dialog remembers), renderRoads (default true) draws the roads into it; the other dialog settings stay as remembered. dryRun:true fills in the dialog, reports it and cancels. WORKBENCH SAVES THE RESULT TO DISK BY ITSELF, so back up the world folder first. Refuses a world with unsaved changes: kim_world save first.",
     inputSchema: { type: "object", properties: { file: { type: "string" }, renderRoads: { type: "boolean" }, dryRun: { type: "boolean" }, timeoutSec: { type: "number", description: "default 300" } } },
     run: (a = {}) => terrainImport("colormap", a),
   },
   kim_mask: {
-    description: "Import surface masks (Paint tab, layer menu > Priority Surface Mask Import) in the background, one after another, about 2 min each. masks = [{ layer: 'Grass_03', file: 'C:/.../grass.png' }], 8-bit grayscale PNG. OVERWRITES that surface: export the masks first (kim_terrain exportMasks). Saves the world between masks, because Workbench demands it, and stops at the first failure. Refuses the 'default' layer and a world with unsaved changes. timeoutSec per mask (default 420).",
+    description: "Import surface masks (Paint tab, layer menu > Priority Surface Mask Import) in the background, one after another, about 90 s each. masks = [{ layer: 'Grass_03', file: 'C:/.../grass.png' }], 8-bit grayscale PNG. OVERWRITES that surface: export the masks first (kim_terrain exportMasks). Saves the world between masks, because Workbench demands it, and stops at the first failure. Refuses the 'default' layer and a world with unsaved changes. timeoutSec per mask (default 420).",
     inputSchema: { type: "object", properties: { masks: { type: "array", items: { type: "object", properties: { layer: { type: "string" }, file: { type: "string" } }, required: ["layer", "file"] } }, timeoutSec: { type: "number" } }, required: ["masks"] },
     run: (a = {}) => terrainImport("mask", a),
   },

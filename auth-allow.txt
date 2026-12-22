@@ -8,3 +8,5 @@ scripts/WorkbenchGameCommon/TextureImportTool.c | FileIO.FileExists
 # User OK 2026-12-22. Rule: exec code opens files for READ only; files are written with the agent's own tools.
 WorkbenchConsoleModule | FileIO.FindFiles
 WorkbenchConsoleModule | FileIO.OpenFile
+# kim_terrain exportMasks: Workbench's own handler writes the surface masks as PNG into the chosen folder (user OK 2026-12-22).
+scripts/WorkbenchGameCommon/ResourceInfo.c | WorkbenchAPI.ExportSurfaceMasks
