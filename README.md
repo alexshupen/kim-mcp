@@ -6,6 +6,8 @@ It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) an
 
 한국어 설명은 아래에 있어요.
 
+> **[MODDING_GUIDE.md](MODDING_GUIDE.md)**: our working notes for Reforger modding (work order, engine facts, Workbench gotchas, release checklist). Paths and the `tools\` scripts in it are from our own PC and are not in this repository. / 모드 작업 순서와 주의점을 모은 작업 노트예요. 안의 경로와 `tools\` 스크립트는 저희 PC 기준이라 이 저장소에는 없어요.
+
 > **See also: [Arsenal Patch](https://github.com/alexshupen/arsenal-patch)**, a tool with a window that adds every clothing and weapon item of a server's mods to the arsenal. / 서버 모드의 옷과 무기를 전부 아스널에 나오게 하는 도구는 [arsenal-patch 저장소](https://github.com/alexshupen/arsenal-patch)에 있어요.
 
 ## Tools
