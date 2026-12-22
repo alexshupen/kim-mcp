@@ -10,9 +10,11 @@ import { Socket } from "node:net";
 import { existsSync, readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline";
+import { runUi, makeTerrainImports } from "./ui.mjs";
+import { makeMapTools } from "./map.mjs";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.KIMMCP_PORT || 5775);
@@ -178,13 +180,14 @@ u.EnumWindows(cb, 0)
 const TITLES_PY = String.raw`
 import ctypes, sys
 from ctypes import wintypes
+sys.stdout.reconfigure(encoding='utf-8')
 u = ctypes.windll.user32
 pid = int(sys.argv[1])
 @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 def cb(h, l):
     p = wintypes.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(p))
     if p.value == pid and u.IsWindowVisible(h):
-        b = ctypes.create_unicode_buffer(200); u.GetWindowTextW(h, b, 200)
+        b = ctypes.create_unicode_buffer(1000); u.GetWindowTextW(h, b, 1000)
         if b.value: print(b.value)
     return True
 u.EnumWindows(cb, 0)
@@ -205,7 +208,7 @@ const MAIN_WINDOW = /^(Enfusion Workbench|World Editor|Script Editor|Resource Ma
 
 function runDialogsPs(pid) {
   try {
-    const out = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HERE, "dialogs.ps1"), "-ProcessId", String(pid)], { encoding: "utf-8" });
+    const out = execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(HERE, "dialogs.ps1"), "-ProcessId", String(pid)], { encoding: "utf-8", timeout: 20000 });
     return JSON.parse(out.trim().split(/\r?\n/).pop() || "[]");
   } catch { return []; }
 }
@@ -226,6 +229,7 @@ function handleDialogs(pid) {
       else if (d.action === "ok") handled.push("notice closed: " + d.title + ": " + d.text);
       else if (/virtual machine exception/i.test(d.title)) blocking.push("Virtual machine exception (a script hit a NULL or similar): " + d.text.slice(0, 300) + " -> the user presses Continue/Ignore, not Debug");
       else if (d.title === "Script Authorization Required") blocking.push("Script Authorization Required: " + d.text + " (not in auth-allow.txt: the user decides; add it there only with their OK)");
+      else if (d.buttons === "Cancel") continue; // a progress window (terrain, map imports): it closes by itself
       else blocking.push(d.title + ": " + d.text + " [" + d.buttons + "]");
     }
   }
@@ -334,6 +338,35 @@ const snippetTool = (name, description, properties, opts) => ({
   run: async (a = {}) => runSnippet(name, a, opts),
 });
 
+// ---------- map work: Workbench windows in the background (ui.mjs), worlds, terrain and roads (map.mjs) ----------
+
+const map = makeMapTools({
+  snippet: runSnippet,
+  exec: (a) => tools.kim_exec.run(a),
+  call: wbCallChecked,
+  rawCall: wbCall,
+  title: () => windowTitles(portOwner()).find((t) => t.startsWith("World Editor")) ?? null,
+  logText: () => { const wb = workbenchInfo(); return wb?.log ? readLog(wb.log) : ""; },
+  sleep,
+});
+
+async function terrainImport(kind, args) {
+  const wb = workbenchInfo();
+  if (!wb || wb.dead) return { ok: false, error: wb?.hint || "nothing listens on port " + PORT };
+  if (!wb.log) return { ok: false, error: "console.log of Workbench pid " + wb.pid + " not found; it is needed to see the import finish" };
+  const s = await wbCallChecked("KimMCP_State", {}, 15000);
+  if (!s.editorApi) return { ok: false, error: "World Editor is not in edit mode (closed, or play mode: kim_stop first)" };
+  const imports = makeTerrainImports({
+    ui: (request) => runUi(wb.pid, request),
+    log: () => readLog(wb.log),
+    notices: async () => handleDialogs(wb.pid),
+    save: () => map.save(),
+    alive: () => portOwner() === wb.pid,
+    sleep,
+  });
+  return imports[kind](args);
+}
+
 // ---------- tools ----------
 
 const tools = {
@@ -370,12 +403,12 @@ const tools = {
   },
   kim_exec: {
     description: "Run Enforce Script written on the spot inside Workbench, at once (no reload, no restart). code = statements for the body of 'void KimExec(KimMCP_ExecCtx ctx)', or a whole script that defines that function plus helper classes (set whole:true). Write results with ctx.Out(string); ctx.arg = arg. Default parent module 'wbgame' sees Game classes, GetGame(), Workbench and the World Editor API; works in edit mode and during play. A syntax error comes back as error/errorLine and breaks nothing. A runtime NULL access, though, opens a modal 'Virtual machine exception' dialog that freezes Workbench until the user presses Continue: null-check every pointer (if (!x) { ctx.Out(\"no x\"); return; }).",
-    inputSchema: { type: "object", properties: { code: { type: "string" }, arg: { type: "string" }, whole: { type: "boolean" }, parent: { type: "string", enum: ["wbgame", "game"] }, keep: { type: "boolean", description: "keep the module alive: needed when the code puts its own functions in the call queue (per-frame samplers). Define void KimExecStop() to remove them; unkeep:true (with any code) calls it and frees all kept modules. Unkeep before kim_stop." }, unkeep: { type: "boolean" }, file: { type: "string", description: "path of a .c file with the whole script (defines KimExec); use instead of code for longer scripts" } } },
-    run: async ({ code = "", file, arg = "", whole = false, parent = "wbgame", keep = false, unkeep = false }) => {
+    inputSchema: { type: "object", properties: { code: { type: "string" }, arg: { type: "string" }, whole: { type: "boolean" }, parent: { type: "string", enum: ["wbgame", "game"] }, keep: { type: "boolean", description: "keep the module alive: needed when the code puts its own functions in the call queue (per-frame samplers). Define void KimExecStop() to remove them; unkeep:true (with any code) calls it and frees all kept modules. Unkeep before kim_stop." }, unkeep: { type: "boolean" }, file: { type: "string", description: "path of a .c file with the whole script (defines KimExec); use instead of code for longer scripts" }, timeoutSec: { type: "number", description: "default 30; a script that takes longer keeps running in Workbench" } } },
+    run: async ({ code = "", file, arg = "", whole = false, parent = "wbgame", keep = false, unkeep = false, timeoutSec = 30 }) => {
       if (file) { code = readFileSync(file, "utf-8"); whole = true; }
       if (unkeep) return wbCallChecked("KimMCP_Exec", { unkeep: true }, 15000);
       const src = whole ? code : "void KimExec(KimMCP_ExecCtx ctx)\n{\n" + code + "\n}\n";
-      const r = await wbCallChecked("KimMCP_Exec", { code: src, arg, parent, keep }, 30000);
+      const r = await wbCallChecked("KimMCP_Exec", { code: src, arg, parent, keep }, timeoutSec * 1000);
       if (r.status !== "ok") return { ok: false, error: r.error, errorLine: whole ? r.errorLine + 1 : r.errorLine - 1, hint: "errorLine counts from the first line of your code" };
       return { ok: r.called === true || r.called === 1, output: r.output ? r.output.split("\n") : [] };
     },
@@ -571,6 +604,57 @@ const tools = {
       return wbCall("KimMCP_Editor", { action: "menu", module, path }, 30000);
     },
   },
+  kim_ui: {
+    description: "Work in Workbench's own windows in the background: no real mouse, the user's cursor never moves, Workbench may be behind other windows. Only for things without a script way (tool panels, dialogs). action: 'windows' (default) = open windows; 'list' = controls of one window (name, type, position, state, value); 'press' = button, tab, check box, list row (checked true/false = wanted state); 'set' = text field; 'contextmenu' = right-click a row and pick a menu entry in the same call (menus close between calls); 'key' = enter, escape, arrows, ...; 'shot' = picture of one window, also when covered; 'restore' = open a minimized window behind all others. window = title part or hwnd (default World Editor). Find the control by name, exact unless contains; narrow it with type (Button, TabItem, CheckBox, Edit, ListItem, TreeItem, ...), within (name of the panel) or nth. Long lists and trees are searched only with deep:true. Refuses windows of other programs, 'Script Authorization Required', 'Virtual machine exception' and anything named Publish. A new dialog can take the keyboard for a moment; it is given back (focus in the result). kim_menu is simpler for menu bar items.",
+    inputSchema: { type: "object", properties: {
+      action: { type: "string", enum: ["windows", "list", "press", "set", "contextmenu", "key", "shot", "restore"] },
+      window: { type: "string" }, name: { type: "string" }, type: { type: "string" }, within: { type: "string" }, contains: { type: "boolean", description: "name is only a part of the full name" }, nth: { type: "number" }, deep: { type: "boolean" }, max: { type: "number" },
+      checked: { type: "boolean" }, how: { type: "string", enum: ["auto", "click", "invoke", "toggle", "select", "expand"], description: "auto is right nearly always; toggle only flips the mark of a tool button without starting the tool" },
+      text: { type: "string", description: "for set" }, key: { type: "string" }, pick: { type: "string", description: "contextmenu: entry to press" }, mustSelect: { type: "boolean", description: "contextmenu: fail unless the row is the selected one" },
+      file: { type: "string", description: "shot: PNG path" }, waitMs: { type: "number" } } },
+    run: async (a = {}) => {
+      const pid = portOwner();
+      if (!pid) return { ok: false, error: "nothing listens on port " + PORT };
+      const request = { action: "windows", ...a };
+      if (request.window !== undefined) request.window = String(request.window);
+      if (request.action === "shot" && !request.file) {
+        const dir = join(tmpdir(), "kim-mcp-shots");
+        mkdirSync(dir, { recursive: true });
+        request.file = join(dir, "window_" + Date.now() + ".png");
+      }
+      return runUi(pid, request);
+    },
+  },
+  kim_colormap: {
+    description: "Import the terrain colour map (Terrain Tool > Manage > Import satellite map) in the background and wait for the finish line in the log: 80-90 s on a 16 km map. file = picture path (default: the one the dialog remembers), renderRoads (default true) draws the roads into it; the other dialog settings stay as remembered. dryRun:true fills in the dialog, reports it and cancels. Refuses a world with unsaved changes: kim_world save first.",
+    inputSchema: { type: "object", properties: { file: { type: "string" }, renderRoads: { type: "boolean" }, dryRun: { type: "boolean" }, timeoutSec: { type: "number", description: "default 300" } } },
+    run: (a = {}) => terrainImport("colormap", a),
+  },
+  kim_mask: {
+    description: "Import surface masks (Paint tab, layer menu > Priority Surface Mask Import) in the background, one after another, about 2 min each. masks = [{ layer: 'Grass_03', file: 'C:/.../grass.png' }], 8-bit grayscale PNG. OVERWRITES that surface: export the masks first (kim_terrain exportMasks). Saves the world between masks, because Workbench demands it, and stops at the first failure. Refuses the 'default' layer and a world with unsaved changes. timeoutSec per mask (default 420).",
+    inputSchema: { type: "object", properties: { masks: { type: "array", items: { type: "object", properties: { layer: { type: "string" }, file: { type: "string" } }, required: ["layer", "file"] } }, timeoutSec: { type: "number" } }, required: ["masks"] },
+    run: (a = {}) => terrainImport("mask", a),
+  },
+  kim_world: {
+    description: "World Editor world: action 'info' (default) = path and unsaved changes; 'save'; 'open' (world = '$MyMap:MyMap.ent' or a vanilla path); 'reopen' = open via (default MpTest) and then the same world again, which loads it fresh from disk. open and reopen refuse while there are unsaved changes. Save and reopen are separate calls on purpose.",
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["info", "save", "open", "reopen"] }, world: { type: "string" }, via: { type: "string" }, timeoutSec: { type: "number", description: "default 180 per step" } } },
+    run: (a = {}) => map.world(a),
+  },
+  kim_terrain: {
+    description: "Terrain by script, edit mode. action 'info' (default) = resolution, tiles, tile size, bounds, surface materials; 'heights' = ground height at points 'x z x z ...'; 'read' = tiles 'x0 y0 x1 y1' or area 'xMin zMin xMax zMax' in metres into a float32 grid (file, plus file.json); 'write' = heights from file into the open world: .f32 grid with its .json, or .bin records (int32 tileX, int32 tileY, 128x128 float32), world = part of the open world's path (required), dryRun only checks the file; 'exportMasks' = every surface mask as PNG into dir. Heights that are read INCLUDE road beds, written ones must be WITHOUT, else road shoulders pile up twice: write refuses a grid marked withRoads unless force. Nothing is saved: kim_world save.",
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["info", "heights", "read", "write", "exportMasks"] }, points: { type: "string" }, tiles: { type: "string" }, area: { type: "string" }, file: { type: "string" }, world: { type: "string" }, dir: { type: "string" }, dryRun: { type: "boolean" }, force: { type: "boolean" }, timeoutSec: { type: "number" } } },
+    run: (a = {}) => map.terrain(a),
+  },
+  kim_roads: {
+    description: "Compare road spline points with the ground, edit mode. action 'check' (default) = points more than limit (default 0.3 m) off, worst roads first; 'fit' = move those points onto the ground (not further than maxMove, default 3 m); 'redo' = switch AdjustHeightMap off and on for roads that are off, so the ground is shaped again. prefix = start of the road names (default 'ROAD_ SROAD_'). End points and turned roads are skipped. After fit and redo it measures until two results agree, because Workbench reshapes the ground in the background. Nothing is saved.",
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["check", "fit", "redo"] }, prefix: { type: "string" }, limit: { type: "number" }, maxMove: { type: "number" }, max: { type: "number", description: "roads to list, default 20" }, waitSec: { type: "number", description: "longest wait for the ground to settle, default 90" } } },
+    run: (a = {}) => map.roads(a),
+  },
+  kim_run: {
+    description: "Run several script files (each a whole script with KimExec, like kim_exec file) one after another and stop at the first problem: compile error, dialog, timeout, an output line starting with 'error', or one matching stopIf (regular expression). files = paths or { file, arg }. Returns seconds and output per file and what was not run.",
+    inputSchema: { type: "object", properties: { files: { type: "array", items: {} }, stopIf: { type: "string" }, timeoutSec: { type: "number", description: "per file, default 120" } }, required: ["files"] },
+    run: (a = {}) => map.run(a),
+  },
   kim_shot: {
     description: "Have the engine save a screenshot itself (no window capture). Returns the image file path. name = file base name.",
     inputSchema: { type: "object", properties: { name: { type: "string" }, waitSec: { type: "number" } } },
@@ -608,7 +692,7 @@ if (process.argv[2] === "call") {
     if (id === undefined) return; // notification
     try {
       if (method === "initialize") {
-        send({ jsonrpc: "2.0", id, result: { protocolVersion: params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "kim-mcp", version: "0.2.0" } } });
+        send({ jsonrpc: "2.0", id, result: { protocolVersion: params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "kim-mcp", version: "0.3.0" } } });
       } else if (method === "tools/list") {
         send({ jsonrpc: "2.0", id, result: { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema })) } });
       } else if (method === "tools/call") {
