@@ -11,6 +11,7 @@ class KimMCP_StateResponse : JsonApiStruct
 	string status;
 	bool editorApi;     // WorldEditorAPI present: false while play mode runs
 	bool playing;       // a player controller with a controlled entity exists
+	bool inPlay;        // Game.InPlayMode(): true also on spawn screens where no player exists yet
 	string charPos;
 	string charYPR;
 	int stance;         // ECharacterStance: 0 stand, 1 crouch, 2 prone
@@ -29,6 +30,7 @@ class KimMCP_StateResponse : JsonApiStruct
 		RegV("status");
 		RegV("editorApi");
 		RegV("playing");
+		RegV("inPlay");
 		RegV("charPos");
 		RegV("charYPR");
 		RegV("stance");
@@ -62,6 +64,8 @@ class KimMCP_State : NetApiHandler
 		ArmaReforgerScripted game = GetGame();
 		if (!game)
 			return resp;
+
+		resp.inPlay = game.InPlayMode();
 
 		BaseWorld world = game.GetWorld();
 		if (world)

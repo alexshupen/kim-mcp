@@ -2,7 +2,7 @@
 
 Extra Arma Reforger Workbench tools for MCP clients (Claude Code and others), made to run **in the background**: Workbench can stay minimized while an AI agent starts play mode, reads the player's state, takes screenshots and stops play.
 
-It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) and fills a few gaps (reliable stop, numeric state, engine screenshots).
+It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) and adds what an agent needs to build and test mods by itself: instant code execution, background input, vehicles, characters, per-frame recording and dialog handling.
 
 한국어 설명은 아래에 있어요.
 
@@ -10,13 +10,41 @@ It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) an
 
 ## Tools
 
+**Workbench and code**
+
 | Tool | What it does |
 |---|---|
-| `kim_play` | Opens World Editor (and optionally a world), starts play mode, confirms a player is controlled. |
-| `kim_state` | Editor mode plus player character state (position, stance, weapon raised, ADS, sprint, free look, 3rd person, lean) and camera position/angles, as numbers. |
-| `kim_shot` | Engine screenshot of the 3D view (no HUD), saved to `$profile:KimMCP\`. PNG if Python + Pillow is installed, BMP otherwise. |
-| `kim_stop` | Stops play mode and **checks** that it really stopped. |
-| `kim_menu` | Runs a World/Script Editor menu item, e.g. `Build>Compile and Reload Scripts`. Game menu items are blocked (they can deadlock Workbench). |
+| `kim_launch` | Starts a Workbench project (`dev`, `release` or a .gproj path), waits for the Net API, returns the real Workbench pid. |
+| `kim_workbench` | Which Workbench owns the Net API port, and its own `console.log` (two Workbenches = two log folders). |
+| `kim_exec` | Runs Enforce Script written on the spot, at once (`ScriptModule.CompileScript`, no reload). A syntax error comes back as text and breaks nothing. `keep` keeps per-frame code alive. |
+| `kim_compile` | Reloads scripts in the background and returns the script errors (`file,line: message`) from this Workbench's log. |
+| `kim_menu` | Runs a World/Script Editor menu item. Game menu items are blocked (they can deadlock Workbench). |
+| `kim_find` / `kim_read` | Lists / reads files of the game's virtual file system, base game `.pak` files included. |
+| `kim_import` | Registers FBX/PNG/... files in an addon (.meta + .xob/.edds build); already registered files are rebuilt. |
+| `kim_grep` | Searches text in game scripts (base game included): `file:line: text`, or `def` for class/method definitions. ~5600 files in ~4 s. |
+
+**Play mode**
+
+| Tool | What it does |
+|---|---|
+| `kim_play` / `kim_stop` | Starts play (optionally a world) and stops it, both checked. |
+| `kim_state` | Mode plus player state (position, stance, weapon raised, ADS, sprint, free look, 3rd person, lean) and camera, as numbers. |
+| `kim_input` | Background input through the game's own InputManager: `hold` (CharacterForward, CarThrust, CarSteering, CharacterAimRight, ...) and one-frame `tap` (CharacterCrouch, SwitchCameraType, ...). No window focus. |
+| `kim_spawn` / `kim_teleport` | Spawns a prefab (in front of the player or at a position) / moves the player or their vehicle. |
+| `kim_vehicle` | Enter the nearest vehicle (pilot/cargo/turret), exit, or read speed, rpm, gear, throttle, steering, wheel contact, health. |
+| `kim_char` | Health, bleeding, faction, stance, weapon, inventory; give items; heal. |
+| `kim_sample` | One line per frame for N seconds (vehicle or character + rendered camera) into the `kim_log` buffer. |
+| `kim_log` / `kim_flag` | In-memory log lines from dev scripts (`KimMCP_Log.Add`), readable at once; runtime debug flags without a recompile. |
+| `kim_aim` | What the view centre hits (point, distance, entity). |
+| `kim_perf` | fps, frame time, entity/vehicle/character count around a point, top prefabs. |
+| `kim_gamemode` | Game mode, factions, spawn points, the player's faction. |
+| `kim_shot` / `kim_burst` | Engine screenshot / screenshots every N ms joined into a GIF (needs Python + Pillow). |
+| `kim_ai` | AI groups for mission tests: spawn a group, give it a move waypoint (`wpRadius` = arrival radius), read every group (members, leader, waypoint distance), clear. |
+| `kim_inspect` | One entity (player, their vehicle, what you aim at, or nearest by prefab name): class, prefab, position, children, every component, prefab attributes. |
+| `kim_watch` | Event log: NEW, GONE, DEAD, HEALTH, ENTER/EXIT vehicle for characters and vehicles around a point, into `kim_log` (tag KIMWATCH). |
+| `kim_topview` | Edit mode: World Editor camera straight down over a point, then a screenshot. |
+
+**Dialogs.** While a call runs, Workbench dialogs are checked every 1.5 s: "Script Authorization Required" is answered **Yes** (this request only) when its script and method are listed in `auth-allow.txt`, OK-only notices and the vanilla "Resources are leaking" assert are closed, and any other dialog ends the call at once with its text, for you to answer.
 
 ## Requirements
 
@@ -26,13 +54,13 @@ It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) an
 
 ## Install
 
-1. **Copy the handler scripts into a development addon** (a test project of yours, not a mod you publish):
+1. **Copy the scripts into a development addon** (a test project of yours, not a mod you publish):
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File install.ps1 -Addon "C:\path\to\your\dev-addon"
    ```
 
-   This copies `handlers\*.c` to `<addon>\Scripts\WorkbenchGame\KimMCP\`.
+   This copies `handlers\*.c` to `<addon>\Scripts\WorkbenchGame\KimMCP\` and `game\*.c` (log buffer, input driver) to `<addon>\Scripts\Game\KimMCP\`.
 
    > **Warning:** never put these scripts in an addon you publish to the Workshop. They would ship to players.
 
@@ -56,8 +84,14 @@ It works next to [enfusion-mcp](https://github.com/Articulated7/enfusion-mcp) an
 
 ## Known limits
 
-- **"Script Authorization Required" dialog:** on the first play after each Workbench start, vanilla scripts can trigger this dialog. It cannot be clicked from the background, so `kim_play` times out with a hint. Click it once yourself.
-- New or changed handler `.c` files need a script compile (restarting Workbench is enough).
+- **`kim_exec` runs any code you send** inside Workbench. Keep the handlers in a dev addon and the Net API local.
+- A runtime NULL access in `kim_exec` code opens a modal "Virtual machine exception" dialog that you close yourself (Continue/Ignore, not Debug). Null-check pointers.
+- `kim_compile` with a script error fails the whole WorkbenchGame module, handlers included, until Workbench restarts. Try code with `kim_exec` first.
+- New handler `.c` files need a Workbench restart; edits to existing ones compile with `kim_compile`.
+- `kim_input` toggles (SwitchCameraType) need a one-frame press, which `tap` does; a 150-300 ms press sometimes fired twice. `CarSteering` +0.5 read back as -0.5 in `kim_vehicle`.
+- **AI needs a mission world.** Groups only get members where the world has an AIWorld, and only move where it has a navmesh (Coop_CombatOps_Arland works, MpTest does not). Do not spawn `SCR_AIWorld` at runtime: no navmesh, and Workbench crashed on the next world load.
+- Worlds with a deploy screen (Combat Ops, Capture & Hold) stay at that screen with no player. `kim_play` reports `inPlay: true`; AI and world tools still work, player tools need a deploy.
+- After a Workbench crash its `CrashReporter.exe` keeps port 5775 open. `kim_launch` says so; stop CrashReporter.exe, then launch again.
 - Different port: set the `KIMMCP_PORT` environment variable.
 
 ---
@@ -73,10 +107,21 @@ Arma Reforger Workbench를 **백그라운드에서** 다루는 MCP 도구예요.
 2. **Workbench에서 File > Options > Net API > Enabled 켜기** (포트 5775). 그다음 Workbench를 재시작해요.
 3. **MCP 클라이언트에 등록:** 위의 `.mcp.json` 예시처럼 `node <경로>/server.mjs`를 추가해요.
 
+### 도구
+
+- **Workbench와 코드:** `kim_launch`(벤치 실행), `kim_exec`(즉석 코드 실행, 문법 에러가 나도 안전), `kim_compile`(백그라운드 컴파일 + 에러 목록), `kim_find`/`kim_read`(게임 파일 검색·읽기), `kim_import`(FBX/PNG 등록과 빌드), `kim_grep`(게임 코드 텍스트 검색, `def`로 정의만)
+- **플레이:** `kim_play`/`kim_stop`, `kim_state`, `kim_input`(창 포커스 없이 입력), `kim_spawn`/`kim_teleport`, `kim_vehicle`(탑승·운전 상태), `kim_char`(체력·장비·아이템 지급), `kim_sample`(프레임마다 기록), `kim_log`/`kim_flag`, `kim_aim`, `kim_perf`, `kim_gamemode`, `kim_shot`/`kim_burst`(GIF), `kim_topview`(맵 위에서 내려다본 사진)
+- **미션·스크립트 테스트:** `kim_ai`(AI 분대 생성·이동 명령·상태·삭제), `kim_inspect`(엔티티의 컴포넌트와 속성 보기), `kim_watch`(등장·사라짐·사망·체력·탑승 이벤트 기록)
+
 ### 알아둘 점
 
-- Workbench를 켤 때마다 첫 플레이에서 **"Script Authorization Required" 창**이 뜰 수 있어요. 이 창은 백그라운드에서 누를 수 없으니 직접 한 번 눌러주세요.
-- PNG 스크린샷을 받으려면 Python + Pillow가 필요해요. 없으면 BMP로 저장돼요.
+- **창 자동 처리:** "Script Authorization Required" 창은 `auth-allow.txt`에 적힌 스크립트와 메서드일 때만 **Yes**를 눌러요. OK만 있는 알림 창과 vanilla 누수 경고도 닫아요. 그 밖의 창은 바로 내용을 알려주고 멈춰요.
+- **`kim_exec`는 보낸 코드를 그대로 실행해요.** 개발용 애드온에만 설치하세요.
+- `kim_exec` 코드에서 NULL에 접근하면 "Virtual machine exception" 창이 떠요. Continue/Ignore를 누르세요(Debug는 누르지 마세요).
+- **AI는 미션 월드에서만 움직여요.** AIWorld와 길찾기 데이터가 있어야 해요(Coop_CombatOps_Arland는 되고 MpTest는 안 돼요). `SCR_AIWorld`를 실행 중에 스폰하지 마세요. Workbench가 크래시 났어요.
+- 디플로이 화면이 있는 월드는 플레이어 없이 멈춰 있어요. AI·월드 도구는 그대로 쓸 수 있어요.
+- Workbench가 크래시 나면 `CrashReporter.exe`가 포트 5775를 잡고 있어요. 그 프로세스를 끄고 다시 실행하세요.
+- PNG 스크린샷과 GIF에는 Python + Pillow가 필요해요.
 
 ## Credits
 

@@ -52,6 +52,13 @@ class KimMCP_Editor : NetApiHandler
 			return resp;
 		}
 
+		if (req.action == "openScriptEditor")
+		{
+			resp.result = Workbench.OpenModule(ScriptEditor);
+			resp.message = "OpenModule(ScriptEditor)";
+			return resp;
+		}
+
 		if (req.action == "menu")
 		{
 			WBModuleDef mod;
@@ -69,7 +76,7 @@ class KimMCP_Editor : NetApiHandler
 
 			array<string> parts = {};
 			req.path.Split(">", parts, true);
-			resp.result = mod.ExecuteAction(parts);
+			resp.result = mod.ExecuteAction(parts, false); // false: do not pull the module window to the front
 			resp.message = "ExecuteAction " + req.path;
 			return resp;
 		}

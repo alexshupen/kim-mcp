@@ -1,0 +1,10 @@
+# Script Authorization requests that kim_play answers "Yes" to by itself: script | method (exact match).
+# Only add vanilla scripts you have checked. Anything not listed is left for the user to answer.
+# Vanilla arsenal loads its catalog configs on the first play after each Workbench start (seen 2026-12-22).
+Scripts/Game/GameMode/Loadout/SCR_ArsenalManagerComponent.c | BaseContainerTools.LoadContainer
+# Texture import tool checks whether a file exists while kim_import registers a PNG (read-only; user OK 2026-12-22).
+scripts/WorkbenchGameCommon/TextureImportTool.c | FileIO.FileExists
+# kim_exec code (our own, dev Workbench only) listing and reading game files for kim_find / kim_read / kim_grep.
+# User OK 2026-12-22. Rule: exec code opens files for READ only; files are written with the agent's own tools.
+WorkbenchConsoleModule | FileIO.FindFiles
+WorkbenchConsoleModule | FileIO.OpenFile
